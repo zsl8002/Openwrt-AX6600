@@ -244,6 +244,7 @@ jobs:
           cd ./wrt/
 
           ./scripts/feeds update -a
+          bash "$GITHUB_WORKSPACE/.github/scripts/fix-feed-kconfig-metadata.sh" "$GITHUB_WORKSPACE/wrt"
           ./scripts/feeds install -a
           # 额外强制安装缺失的 python 依赖
           ./scripts/feeds install -f python3-pysocks python3-unidecode
