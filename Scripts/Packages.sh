@@ -90,9 +90,8 @@ UPDATE_PACKAGE() {
 #UPDATE_PACKAGE "momo" "nikkinikki-org/OpenWrt-momo" "main"
 #UPDATE_PACKAGE "nikki" "nikkinikki-org/OpenWrt-nikki" "main"
 if [[ "${WRT_PROFILE^^}" == "PLUS" ]]; then
-	#一代 PassWall 已由 PassWall2 取代，fork 者如需可取消注释，并同步启用 Config/GENERAL_AX6600_PLUS.txt 中对应配置段
-	#UPDATE_PACKAGE "passwall" "Openwrt-Passwall/openwrt-passwall" "main" "pkg"
-	UPDATE_PACKAGE "passwall2" "Openwrt-Passwall/openwrt-passwall2" "9ea760ffdee3fd8735df6a5bee842b3dd654be86" "pkg"
+	# PassWall 一代 LuCI 插件（固定到已审查的上游提交，避免跟随浮动分支）。
+	UPDATE_PACKAGE "passwall" "Openwrt-Passwall/openwrt-passwall" "afa01c9b471c7f65e6057002954c2475e3515874" "pkg"
 	# 分区扩容与网络唤醒：源码仅 PLUS 版拉取，PURE 纯净版不集成
 	UPDATE_PACKAGE "partexp" "sirpdboy/luci-app-partexp" "ef79d6b8c7f1e4d476be55dabb4c34d5b7f334c5"
 	UPDATE_PACKAGE "viking" "ones20250/packages" "a90d3a6ae36f3bedc26c4397c8211a4afc9d8fc5" "" "luci-app-timewol luci-app-wolplus luci-app-wolultra"
