@@ -1,6 +1,6 @@
 --- a/qmi_wwan_f.c
 +++ b/qmi_wwan_f.c
-@@ -1196,8 +1196,12 @@ static int qmap_register_device(sQmiWwan
+@@ -1196,7 +1196,11 @@ static int qmap_register_device(sQmiWwan
      priv->agg_skb = NULL;
      priv->agg_count = 0;
 +#if LINUX_VERSION_CODE < KERNEL_VERSION(6,15,0)
