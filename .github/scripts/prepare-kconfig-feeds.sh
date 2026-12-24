@@ -107,7 +107,7 @@ if grep -Eq '^CONFIG_PACKAGE_kmod-usb-net-qmi-wwan-fibocom=(y|m)$' .config; then
   fi
   if [ ! -f "$source_patch" ] ||
      ! grep -Fq 'hrtimer_setup(&priv->agg_hrtimer' "$source_patch" ||
-     ! grep -Fq 'KERNEL_VERSION(6,18,0)' "$source_patch"; then
+     ! grep -Fq 'KERNEL_VERSION(6,15,0)' "$source_patch"; then
     echo "::error::Linux 6.18 Fibocom compatibility patch is missing or incomplete." >&2
     exit 1
   fi
