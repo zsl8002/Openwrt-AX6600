@@ -571,17 +571,24 @@ jobs:
               find "$FEED_DIR" -maxdepth 6 -type f | sort
               exit 1
             fi
-            for INDEX in "${APK_INDEXES[@]}"; do
-              if [[ ! -s "${INDEX}.sig" ]]; then
-                echo "::error::Missing APK repository index signature: $INDEX"
-                exit 1
-              fi
-            done
+            # APK v3 packages.adb uses an authenticated ADB container: the
+            # signature is embedded in the index, not stored as packages.adb.sig.
+            # Verify every copied index cryptographically with the same public
+            # key directory used by the build's apk mkndx invocation.
+            APK_HOST="./staging_dir/host/bin/apk"
+            if [[ ! -x "$APK_HOST" ]]; then
+              echo "::error::Host APK executable is missing: $APK_HOST"
+              exit 1
+            fi
             APK_PUBLIC_KEY=$(find ./build_dir -type f -path '*/etc/apk/keys/public-key.pem' -print -quit)
             if [[ -z "$APK_PUBLIC_KEY" || ! -s "$APK_PUBLIC_KEY" ]]; then
               echo "::error::The firmware rootfs does not contain the APK repository public key."
               exit 1
             fi
+            for INDEX in "${APK_INDEXES[@]}"; do
+              echo "Verifying authenticated APK v3 index: $INDEX"
+              "$APK_HOST" --root "$PWD" --keys-dir "$PWD" adbdump --format json "$INDEX" >/dev/null
+            done
             if find "$FEED_DIR" -type f \( -name '*private*' -o -name 'private-key.pem' \) | grep -q .; then
               echo "::error::Private signing material must never be published."
               exit 1
