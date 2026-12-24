@@ -557,7 +557,18 @@ jobs:
             echo "- Kernel: \`$WRT_KVER\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # Config-only validation must never create a firmware Release.
+      - name: Upload Config Validation Artifact
+        if: env.WRT_TEST == 'true'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: config-validation-${{env.WRT_CONFIG}}-${{env.WRT_PROFILE}}-${{github.run_attempt}}
+          path: ./wrt/upload/Config-*.txt
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Release Firmware
+        if: env.WRT_TEST != 'true'
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           tag_name: ${{ env.WRT_CONFIG }}-${{ env.WRT_PROFILE }}-${{ env.WRT_INFO }}-${{ env.WRT_BRANCH }}-${{ env.WRT_DATE }}
