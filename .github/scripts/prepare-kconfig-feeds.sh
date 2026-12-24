@@ -91,4 +91,30 @@ else
   remove_unselected_link package/feeds/packages/tvheadend
 fi
 
+# The pinned packages feed's Fibocom driver predates its upstream Linux 6.18
+# compatibility fix. AX6600 uses kernel 6.18 and explicitly selects this module;
+# install a narrow quilt patch instead of dropping modem support or moving the
+# entire packages feed to an unrelated commit.
+if grep -Eq '^CONFIG_PACKAGE_kmod-usb-net-qmi-wwan-fibocom=(y|m)$' .config; then
+  fibocom_dir="feeds/packages/kernel/fibocom-qmi-wwan"
+  fibocom_makefile="$fibocom_dir/Makefile"
+  fibocom_patch="$fibocom_dir/patches/020-fix-build-for-kernel-6.18.patch"
+  source_patch="$GITHUB_WORKSPACE/.github/patches/fibocom-qmi-wwan/020-fix-build-for-kernel-6.18.patch"
+
+  if [ ! -f "$fibocom_makefile" ] || ! grep -Fqx 'PKG_NAME:=fibocom-qmi-wwan' "$fibocom_makefile"; then
+    echo "::error::Selected Fibocom QMI package metadata is missing or unexpected." >&2
+    exit 1
+  fi
+  if [ ! -f "$source_patch" ] ||
+     ! grep -Fq 'hrtimer_setup(&priv->agg_hrtimer' "$source_patch" ||
+     ! grep -Fq 'KERNEL_VERSION(6,18,0)' "$source_patch"; then
+    echo "::error::Linux 6.18 Fibocom compatibility patch is missing or incomplete." >&2
+    exit 1
+  fi
+  mkdir -p "$fibocom_dir/patches"
+  install -m 0644 "$source_patch" "$fibocom_patch"
+  grep -Fq 'hrtimer_setup(&priv->agg_hrtimer' "$fibocom_patch"
+  echo "Installed Linux 6.18 compatibility patch for selected Fibocom QMI driver."
+fi
+
 echo "Unselected recursive-dependency feed links checked."
