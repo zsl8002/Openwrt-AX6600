@@ -396,7 +396,11 @@ jobs:
                 FAIL=1
               fi
             done
-            if grep -Eq '^CONFIG_PACKAGE_luci-app-passwall2=(y|m)
+            if grep -Eq '^CONFIG_PACKAGE_luci-app-passwall2=(y|m)$' .config; then
+              echo "::error::PassWall2 must not be included in the PLUS firmware."
+              FAIL=1
+            fi
+          fi
           for PKG in luci-app-openclash luci-app-dockerman dockerd docker docker-compose tini kmod-veth; do
             if grep -q "^CONFIG_PACKAGE_${PKG}=y" .config; then
               echo "::error::断言失败: 已移除组件 CONFIG_PACKAGE_${PKG} 被重新启用！"
