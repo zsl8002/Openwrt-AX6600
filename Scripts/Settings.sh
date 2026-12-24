@@ -79,11 +79,13 @@ patch_wifi_template() {
 		# public fallback key with the marker consumed by 99-default-wifi.
 		sed -i "s/defaults?\\.ssid || 'OWRT'/'$safe_ssid'/g" "$TPL" 2>/dev/null || true
 		sed -i "s/defaults?\\.key || '12345678'/'$safe_key'/g" "$TPL" 2>/dev/null || true
+		# Keep the placeholder network disabled until the first-boot script installs its random key.
+		sed -i "s/\\.disabled='0'/.disabled='1'/g" "$TPL" 2>/dev/null || true
 	elif [[ "$TPL" == *".sh" ]]; then
 		local safe_ssid safe_key
 		safe_ssid=$(escape_sed "$(escape_sh_uci_str "$TARGET_SSID")")
 		safe_key=$(escape_sed "$(escape_sh_uci_str "$TARGET_KEY_PLACEHOLDER")")
-		sed -i "s/option disabled ['\"]\?1['\"]\?/option disabled '0'\n\t\toption country 'CN'/g" "$TPL" 2>/dev/null || true
+		sed -i "s/option disabled ['\"]\?1['\"]\?/option disabled '1'\n\t\toption country 'CN'/g" "$TPL" 2>/dev/null || true
 		sed -i "s/option ssid ['\"]\?[^'\"]*['\"]\?/option ssid $safe_ssid/g" "$TPL" 2>/dev/null || true
 		sed -i "s/option encryption ['\"]\?none['\"]\?/option encryption 'psk2'\n\t\toption key $safe_key/g" "$TPL" 2>/dev/null || true
 	fi
@@ -100,9 +102,11 @@ else
 fi
 
 WIFI_UC="./package/network/config/wifi-scripts/files/lib/wifi/mac80211.uc"
-if [ -f "$WIFI_UC" ] && ! grep -q "$TARGET_KEY_PLACEHOLDER" "$WIFI_UC"; then
-	echo "::error::Failed to inject the first-boot Wi-Fi key marker into mac80211.uc."
-	exit 1
+if [ -f "$WIFI_UC" ]; then
+	if ! grep -q "$TARGET_KEY_PLACEHOLDER" "$WIFI_UC" || ! grep -Fq ".disabled='1'" "$WIFI_UC"; then
+		echo "::error::Failed to inject a disabled first-boot Wi-Fi marker into mac80211.uc."
+		exit 1
+	fi
 fi
 
 WIFI_DEFAULTS_DIR="./package/base-files/files/etc/uci-defaults"
@@ -190,6 +194,7 @@ done
 # 配置三频无线 AP 接口 (radio0/1/2): SSID、WPA2-PSK 加密与密码
 iface_idx=0
 while $UCI_CMD -q get wireless.@wifi-iface[$iface_idx] >/dev/null; do
+	$UCI_CMD -q set wireless.@wifi-iface[$iface_idx].disabled='0'
 	$UCI_CMD -q set wireless.@wifi-iface[$iface_idx].ssid="$SSID"
 	$UCI_CMD -q set wireless.@wifi-iface[$iface_idx].encryption='psk2'
 	$UCI_CMD -q set wireless.@wifi-iface[$iface_idx].key="$KEY"
