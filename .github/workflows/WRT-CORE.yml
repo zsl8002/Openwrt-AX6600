@@ -586,6 +586,30 @@ jobs:
               exit 1
             fi
             APK_KEYS_DIR=$(dirname "$APK_PUBLIC_KEY")
+            # Guard against a mixed APK/libubox rootfs. The executable shipped
+            # in the image must resolve every libubox SONAME it requests.
+            APK_ROOT="${APK_PUBLIC_KEY%/etc/apk/keys/public-key.pem}"
+            APK_BINARY="$APK_ROOT/usr/bin/apk"
+            if [[ ! -x "$APK_BINARY" ]]; then
+              echo "::error::APK binary missing from the same rootfs that contains the repository key: $APK_BINARY"
+              exit 1
+            fi
+            if ! command -v readelf >/dev/null 2>&1; then
+              echo "::error::readelf is required for APK/libubox ABI validation."
+              exit 1
+            fi
+            APK_LIBUBOX_NEEDED=$(readelf -d "$APK_BINARY" 2>/dev/null | sed -nE 's/.*Shared library: \[(libubox\.so\.[^]]+)\].*/\1/p' | head -n1)
+            if [[ -n "$APK_LIBUBOX_NEEDED" ]]; then
+              APK_LIBUBOX_FOUND=$(find "$APK_ROOT" \( -type f -o -type l \) -name "$APK_LIBUBOX_NEEDED" -print -quit)
+              if [[ -z "$APK_LIBUBOX_FOUND" ]]; then
+                echo "::error::APK requires $APK_LIBUBOX_NEEDED but that exact ABI is absent from the firmware rootfs."
+                find "$APK_ROOT" \( -type f -o -type l \) -name 'libubox.so.*' -printf '%p\n' | sort
+                exit 1
+              fi
+              echo "APK/libubox ABI verified: $APK_LIBUBOX_NEEDED -> $APK_LIBUBOX_FOUND"
+            else
+              echo "APK has no dynamic libubox SONAME dependency (static/other linkage)."
+            fi
             for INDEX in "${APK_INDEXES[@]}"; do
               echo "Verifying authenticated APK v3 index: $INDEX"
               "$APK_HOST" --root "$PWD" --keys-dir "$APK_KEYS_DIR" adbdump --format json "$INDEX" >/dev/null
