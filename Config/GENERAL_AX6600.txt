@@ -1,8 +1,14 @@
 # 固件版本标识：固定为 ImmortalWrt 当前正式稳定版基线 25.12.2。
-# 必须启用 VERSIONOPT，否则 CONFIG_VERSION_NUMBER 不会进入 .config，
-# version.mk 会回退为 SNAPSHOT，导致稳定版保护检查误判并阻断构建。
+# 必须启用 VERSIONOPT，否则 CONFIG_VERSION_NUMBER / CONFIG_VERSION_REPO 不会进入 .config。
+# WRT-CORE 会在每次构建时将 VERSION_REPO 固定到本次签名 APK 仓库，
+# 防止固件指向不断变化的 ImmortalWrt snapshots。
 CONFIG_VERSIONOPT=y
 CONFIG_VERSION_NUMBER="25.12.2"
+
+# APK 仓库索引和每个 APK 文件都必须签名；固件内置对应公钥。
+CONFIG_SIGNED_PACKAGES=y
+CONFIG_SIGN_EACH_PACKAGE=y
+CONFIG_PER_FEED_REPO=y
 
 # LuCI 默认主题：Argon（上游包自带首次启动默认主题初始化）
 CONFIG_PACKAGE_luci-theme-argon=y
