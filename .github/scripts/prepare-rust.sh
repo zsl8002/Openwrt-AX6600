@@ -6,6 +6,11 @@ set -euo pipefail
 
 RUST_FEED="$PWD/feeds/packages/lang/rust"
 RUST_MAKEFILE="$RUST_FEED/Makefile"
+RUST_VALUES="$RUST_FEED/rust-values.mk"
+if [ ! -f "$RUST_MAKEFILE" ] || [ ! -f "$RUST_VALUES" ]; then
+	echo "::error::The pinned packages feed is incomplete: expected $RUST_MAKEFILE and $RUST_VALUES. Check feeds.conf.default (packages;openwrt-25.12)." >&2
+	exit 1
+fi
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 REPORT_DIR="${GITHUB_WORKSPACE:-$PWD}/build-reports"
 mkdir -p "$REPORT_DIR"
