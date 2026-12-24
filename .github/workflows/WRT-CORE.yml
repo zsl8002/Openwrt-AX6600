@@ -570,6 +570,7 @@ jobs:
               echo "::error::Could not determine target package architecture/subtarget."
               exit 1
             fi
+            echo "WRT_SUBTARGET=$WRT_SUBTARGET" >> "$GITHUB_ENV"
             FEED_DIR="$GITHUB_WORKSPACE/apk-repository/$WRT_TAG"
             TARGET_PACKAGE_DIR="./bin/targets/$WRT_TARGET/$WRT_SUBTARGET/packages"
             ARCH_PACKAGE_DIR="./bin/packages/$WRT_ARCH"
