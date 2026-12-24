@@ -389,7 +389,12 @@ jobs:
           fi
 
           # 6. PLUS 仅编译期使用 PassWall 依赖 feed，禁止把它写入设备运行期 APK 源。
-          if [[ "$WRT_PROFILE" == "PLUS" ]] && ! grep -q '^CONFIG_FEED_passwall_packages=m
+          if [[ "$WRT_PROFILE" == "PLUS" ]] && ! grep -Fqx 'CONFIG_FEED_passwall_packages=m' .config; then
+            echo "::error::PassWall dependency feed must be build-time only (CONFIG_FEED_passwall_packages=m)."
+            FAIL=1
+          fi
+
+          # 7. 禁止重新引入已移除的 OpenClash / Docker 组件，并确保 Argon 主题入选
           for PKG in luci-app-openclash luci-app-dockerman dockerd docker docker-compose tini kmod-veth; do
             if grep -q "^CONFIG_PACKAGE_${PKG}=y" .config; then
               echo "::error::断言失败: 已移除组件 CONFIG_PACKAGE_${PKG} 被重新启用！"
@@ -659,12 +664,6 @@ jobs:
               gh cache delete "$CACHE_ID" --repo "$GH_REPO" ||
                 echo "::warning::Failed to delete cache $CACHE_ID"
             done
- .config; then
-            echo "::error::PassWall dependency feed must be build-time only (CONFIG_FEED_passwall_packages=m)."
-            FAIL=1
-          fi
-
-          # 7. 禁止重新引入已移除的 OpenClash / Docker 组件，并确保 Argon 主题入选
           for PKG in luci-app-openclash luci-app-dockerman dockerd docker docker-compose tini kmod-veth; do
             if grep -q "^CONFIG_PACKAGE_${PKG}=y" .config; then
               echo "::error::断言失败: 已移除组件 CONFIG_PACKAGE_${PKG} 被重新启用！"
