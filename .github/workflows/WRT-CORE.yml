@@ -585,9 +585,10 @@ jobs:
               echo "::error::The firmware rootfs does not contain the APK repository public key."
               exit 1
             fi
+            APK_KEYS_DIR=$(dirname "$APK_PUBLIC_KEY")
             for INDEX in "${APK_INDEXES[@]}"; do
               echo "Verifying authenticated APK v3 index: $INDEX"
-              "$APK_HOST" --root "$PWD" --keys-dir "$PWD" adbdump --format json "$INDEX" >/dev/null
+              "$APK_HOST" --root "$PWD" --keys-dir "$APK_KEYS_DIR" adbdump --format json "$INDEX" >/dev/null
             done
             if find "$FEED_DIR" -type f \( -name '*private*' -o -name 'private-key.pem' \) | grep -q .; then
               echo "::error::Private signing material must never be published."
@@ -662,15 +663,19 @@ jobs:
           git -C "$DEPLOY_DIR" commit -m "Publish signed APK feed $WRT_TAG"
           git -C "$DEPLOY_DIR" push --force origin "HEAD:$WRT_FEED_BRANCH"
 
-          curl --fail --silent --show-error --retry 8 --retry-all-errors --retry-delay 3 \
-            "$WRT_FEED_ROOT/targets/$WRT_TARGET/$WRT_SUBTARGET/packages/packages.adb" \
-            -o "$RUNNER_TEMP/target-packages.adb"
-          curl --fail --silent --show-error --retry 8 --retry-all-errors --retry-delay 3 \
-            "$WRT_FEED_ROOT/targets/$WRT_TARGET/$WRT_SUBTARGET/packages/packages.adb.sig" \
-            -o "$RUNNER_TEMP/target-packages.adb.sig"
-          test -s "$RUNNER_TEMP/target-packages.adb"
-          test -s "$RUNNER_TEMP/target-packages.adb.sig"
-          echo "Signed APK repository published and verified: $WRT_FEED_ROOT"
+          # packages.adb is an APK v3 authenticated index. Its signature is
+          # embedded in the ADB container; there is no packages.adb.sig sidecar.
+          # Query GitHub's Contents API (authenticated) to verify the exact files
+          # landed on the public feed branch without decoding the binary index.
+          TARGET_INDEX_PATH="$WRT_TAG/targets/$WRT_TARGET/$WRT_SUBTARGET/packages/packages.adb"
+          TARGET_JSON_PATH="$WRT_TAG/targets/$WRT_TARGET/$WRT_SUBTARGET/packages/index.json"
+          ARCH_INDEX_PATH="$WRT_TAG/packages/$WRT_ARCH/packages.adb"
+          ARCH_JSON_PATH="$WRT_TAG/packages/$WRT_ARCH/index.json"
+          for FEED_PATH in "$TARGET_INDEX_PATH" "$TARGET_JSON_PATH" "$ARCH_INDEX_PATH" "$ARCH_JSON_PATH"; do
+            echo "Checking published APK feed file: $FEED_PATH"
+            gh api "repos/$GITHUB_REPOSITORY/contents/$FEED_PATH?ref=$WRT_FEED_BRANCH" --jq '.sha' >/dev/null
+          done
+          echo "Signed APK repository published; both authenticated indexes and metadata are present: $WRT_FEED_ROOT"
 
       - name: Build Summary
         run: |
