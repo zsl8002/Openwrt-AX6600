@@ -75,6 +75,10 @@ patch_wifi_template() {
 		sed -i "s/ssid: ['\"][^'\"]*['\"]/ssid: '$safe_ssid'/g" "$TPL" 2>/dev/null || true
 		sed -i "s/encryption: ['\"]none['\"]/encryption: 'psk2',\n\t\tkey: '$safe_key'/g" "$TPL" 2>/dev/null || true
 		sed -i "s/disabled:[[:space:]]*1/disabled: 0,\n\t\tcountry: 'CN'/g" "$TPL" 2>/dev/null || true
+		# Current ImmortalWrt mac80211.uc emits defaults dynamically; replace its
+		# public fallback key with the marker consumed by 99-default-wifi.
+		sed -i "s/defaults?\\.ssid || 'OWRT'/'$safe_ssid'/g" "$TPL" 2>/dev/null || true
+		sed -i "s/defaults?\\.key || '12345678'/'$safe_key'/g" "$TPL" 2>/dev/null || true
 	elif [[ "$TPL" == *".sh" ]]; then
 		local safe_ssid safe_key
 		safe_ssid=$(escape_sed "$(escape_sh_uci_str "$TARGET_SSID")")
@@ -93,6 +97,12 @@ if [ -n "$MATCH_TPLS" ]; then
 else
 	WIFI_UC="./package/network/config/wifi-scripts/files/lib/wifi/mac80211.uc"
 	patch_wifi_template "$WIFI_UC"
+fi
+
+WIFI_UC="./package/network/config/wifi-scripts/files/lib/wifi/mac80211.uc"
+if [ -f "$WIFI_UC" ] && ! grep -q "$TARGET_KEY_PLACEHOLDER" "$WIFI_UC"; then
+	echo "::error::Failed to inject the first-boot Wi-Fi key marker into mac80211.uc."
+	exit 1
 fi
 
 WIFI_DEFAULTS_DIR="./package/base-files/files/etc/uci-defaults"
