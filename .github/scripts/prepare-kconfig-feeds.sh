@@ -68,8 +68,3 @@ if ! grep -Eq '^CONFIG_PACKAGE_tvheadend=(y|m)$' .config; then
 fi
 
 echo "Unselected recursive-dependency feed links checked."
- .config; then
-  remove_unselected_link package/feeds/packages/tvheadend
-fi
-
-echo "Unselected recursive-dependency feed links checked."
