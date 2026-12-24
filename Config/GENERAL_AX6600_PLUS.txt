@@ -2,6 +2,8 @@
 # 注意：本文件会在 GENERAL_AX6600.txt 之后追加，必要时覆盖纯净版的 n 选项。
 
 # PassWall2（sing-box/xray 双核心，PassWall 一代的官方继任，选项均与 Makefile 逐一核对过）
+# 仅在编译时使用 passwall_packages feed；运行期不发布该 feed URL，避免未签名/损坏索引导致 apk update 失败。
+CONFIG_FEED_passwall_packages=m
 CONFIG_PACKAGE_luci-app-passwall2=y
 # Basic_Core_All 同时引入 xray-core 与 sing-box
 CONFIG_PACKAGE_luci-app-passwall2_Basic_Core_All=y
