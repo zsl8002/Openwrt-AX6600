@@ -50,20 +50,46 @@ if ! grep -Eq '^CONFIG_PACKAGE_squeezelite-custom=(y|m)$' .config; then
   done
 fi
 
-# sane-backends from immortalwrt/packages defines USERID saned:scanner,
-# while the pinned vendor source's hardware-support package already owns the
-# scanner group (scanner-support, GID 47). Kconfig parses package metadata for
-# every installed feed symlink, so this duplicate group aborts prepare-tmpinfo
-# even when no scanner package is selected. Keep the feed only when a SANE
-# package is explicitly requested; otherwise remove its feed symlink safely.
-if ! grep -Eq '^CONFIG_PACKAGE_(sane-|sane-backends|sane-backends-all|libsane)' .config; then
+# The pinned source's hardware-support packages own stable group IDs:
+# scanner=47 and dvb=49. The packages feed's SANE and tvheadend Makefiles
+# previously declared those group names without IDs, which Kconfig treats as
+# conflicting metadata. Keep explicitly selected packages and pin their
+# USERID group IDs to the same system-owned values; otherwise remove only the
+# unused feed symlink. Fail closed if upstream metadata unexpectedly changes.
+patch_group_id() {
+  local makefile="$1"
+  local old_value="$2"
+  local new_value="$3"
+
+  if [ ! -f "$makefile" ]; then
+    echo "::error::Selected package metadata is missing: $makefile" >&2
+    exit 1
+  fi
+  if grep -Fqx "$new_value" "$makefile"; then
+    return 0
+  fi
+  if ! grep -Fqx "$old_value" "$makefile"; then
+    echo "::error::Unexpected USERID metadata in $makefile; refusing an unsafe rewrite." >&2
+    grep -n 'USERID' "$makefile" >&2 || true
+    exit 1
+  fi
+  sed -i "s#^$old_value$#$new_value#" "$makefile"
+  grep -Fqx "$new_value" "$makefile"
+}
+
+if grep -Eq '^CONFIG_PACKAGE_(sane-[^=]*|libsane[^=]*)=(y|m)echo "Unselected recursive-dependency feed links checked."
+ .config; then
+  patch_group_id "feeds/packages/utils/sane-backends/Makefile" \
+    "  USERID:=saned:scanner" "  USERID:=saned:scanner=47"
+else
   remove_unselected_link package/feeds/packages/sane-backends
 fi
 
-# tvheadend from immortalwrt/packages defines USERID tvheadend:dvb,
-# colliding with hardware-support's fixed dvb group (GID 49). As with SANE,
-# remove only the unselected feed link so Kconfig can parse all package metadata.
-if ! grep -Eq '^CONFIG_PACKAGE_tvheadend=(y|m)$' .config; then
+if grep -Eq '^CONFIG_PACKAGE_tvheadend=(y|m)echo "Unselected recursive-dependency feed links checked."
+ .config; then
+  patch_group_id "feeds/packages/multimedia/tvheadend/Makefile" \
+    "  USERID:=tvheadend:dvb" "  USERID:=tvheadend:dvb=49"
+else
   remove_unselected_link package/feeds/packages/tvheadend
 fi
 
