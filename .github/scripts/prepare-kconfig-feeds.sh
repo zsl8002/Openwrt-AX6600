@@ -94,93 +94,7 @@ fi
 # clixon's Kconfig select chain creates a recursive dependency through
 # libcurl -> libidn2 -> libintl-full -> libxml2. Keep it only when explicitly
 # selected; this avoids a Kconfig recursion warning in normal profiles.
-if ! grep -Eq '^CONFIG_PACKAGE_clixon=(y|m) its upstream Linux 6.18
-# compatibility fix. AX6600 uses kernel 6.18 and explicitly selects this module;
-# install a narrow quilt patch instead of dropping modem support or moving the
-# entire packages feed to an unrelated commit.
-if grep -Eq '^CONFIG_PACKAGE_kmod-usb-net-qmi-wwan-fibocom=(y|m)$' .config; then
-  fibocom_dir="feeds/packages/kernel/fibocom-qmi-wwan"
-  fibocom_makefile="$fibocom_dir/Makefile"
-  fibocom_patch="$fibocom_dir/patches/020-fix-build-for-kernel-6.18.patch"
-  source_patch="$GITHUB_WORKSPACE/.github/patches/fibocom-qmi-wwan/020-fix-build-for-kernel-6.18.patch"
-
-  if [ ! -f "$fibocom_makefile" ] || ! grep -Fqx 'PKG_NAME:=fibocom-qmi-wwan' "$fibocom_makefile"; then
-    echo "::error::Selected Fibocom QMI package metadata is missing or unexpected." >&2
-    exit 1
-  fi
-  if [ ! -f "$source_patch" ] ||
-     ! grep -Fq 'hrtimer_setup(&priv->agg_hrtimer' "$source_patch" ||
-     ! grep -Fq 'KERNEL_VERSION(6,15,0)' "$source_patch" ||
-     ! git apply --numstat "$source_patch" >/dev/null 2>&1; then
-    echo "::error::Linux 6.18 Fibocom compatibility patch is missing or incomplete." >&2
-    exit 1
-  fi
-  mkdir -p "$fibocom_dir/patches"
-  install -m 0644 "$source_patch" "$fibocom_patch"
-  grep -Fq 'hrtimer_setup(&priv->agg_hrtimer' "$fibocom_patch"
-  echo "Installed Linux 6.18 compatibility patch for selected Fibocom QMI driver."
-fi
-
-# The selected Quectel QMI driver (1.2.9) predates Linux 6.15 hrtimer
-# initialization and Linux 6.18 usbnet bh_work conversion. Install a narrow
-# compatibility patch that keeps the vendor QMAP queue-wakeup hook by chaining
-# the initialized usbnet work callback; do not drop Quectel modem support.
-if grep -Eq '^CONFIG_PACKAGE_kmod-usb-net-qmi-wwan-quectel=(y|m)
-  quectel_dir="feeds/packages/kernel/quectel-qmi-wwan"
-  quectel_makefile="$quectel_dir/Makefile"
-  quectel_patch="$quectel_dir/patches/020-fix-build-for-kernel-6.18.patch"
-  source_patch="$GITHUB_WORKSPACE/.github/patches/quectel-qmi-wwan/020-fix-build-for-kernel-6.18.patch"
-
-  if [ ! -f "$quectel_makefile" ] ||
-     ! grep -Fqx 'PKG_NAME:=quectel-qmi-wwan' "$quectel_makefile" ||
-     ! grep -Fqx 'PKG_VERSION:=1.2.9' "$quectel_makefile"; then
-    echo "::error::Selected Quectel QMI package metadata is missing or unexpected." >&2
-    exit 1
-  fi
-  if [ ! -s "$source_patch" ] ||
-     ! grep -Fq 'hrtimer_setup(&priv->agg_hrtimer' "$source_patch" ||
-     ! grep -Fq 'qmi_usbnet_bh_work' "$source_patch" ||
-     ! grep -Fq 'dev->bh_work.func = qmi_usbnet_bh_work' "$source_patch" ||
-     ! grep -Fq 'KERNEL_VERSION(6,15,0)' "$source_patch" ||
-     ! git apply --numstat "$source_patch" >/dev/null 2>&1; then
-    echo "::error::Linux 6.18 Quectel compatibility patch is missing or incomplete." >&2
-    exit 1
-  fi
-  mkdir -p "$quectel_dir/patches"
-  install -m 0644 "$source_patch" "$quectel_patch"
-  grep -Fq 'qmi_usbnet_bh_work' "$quectel_patch"
-  echo "Installed Linux 6.18 compatibility patch for selected Quectel QMI driver."
-fi
-
-echo "Unselected recursive-dependency feed links checked."
- .config; then
-  quectel_dir="feeds/packages/kernel/quectel-qmi-wwan"
-  quectel_makefile="$quectel_dir/Makefile"
-  quectel_patch="$quectel_dir/patches/020-fix-build-for-kernel-6.18.patch"
-  source_patch="$GITHUB_WORKSPACE/.github/patches/quectel-qmi-wwan/020-fix-build-for-kernel-6.18.patch"
-
-  if [ ! -f "$quectel_makefile" ] ||
-     ! grep -Fqx 'PKG_NAME:=quectel-qmi-wwan' "$quectel_makefile" ||
-     ! grep -Fqx 'PKG_VERSION:=1.2.9' "$quectel_makefile"; then
-    echo "::error::Selected Quectel QMI package metadata is missing or unexpected." >&2
-    exit 1
-  fi
-  if [ ! -s "$source_patch" ] ||
-     ! grep -Fq 'hrtimer_setup(&priv->agg_hrtimer' "$source_patch" ||
-     ! grep -Fq 'qmi_usbnet_bh_work' "$source_patch" ||
-     ! grep -Fq 'dev->bh_work.func = qmi_usbnet_bh_work' "$source_patch" ||
-     ! grep -Fq 'KERNEL_VERSION(6,15,0)' "$source_patch"; then
-    echo "::error::Linux 6.18 Quectel compatibility patch is missing or incomplete." >&2
-    exit 1
-  fi
-  mkdir -p "$quectel_dir/patches"
-  install -m 0644 "$source_patch" "$quectel_patch"
-  grep -Fq 'qmi_usbnet_bh_work' "$quectel_patch"
-  echo "Installed Linux 6.18 compatibility patch for selected Quectel QMI driver."
-fi
-
-echo "Unselected recursive-dependency feed links checked."
- .config; then
+if ! grep -Eq '^CONFIG_PACKAGE_clixon=(y|m)' .config; then
   remove_unselected_link package/feeds/packages/clixon
 fi
 
@@ -200,7 +114,8 @@ if grep -Eq '^CONFIG_PACKAGE_kmod-usb-net-qmi-wwan-fibocom=(y|m)$' .config; then
   fi
   if [ ! -f "$source_patch" ] ||
      ! grep -Fq 'hrtimer_setup(&priv->agg_hrtimer' "$source_patch" ||
-     ! grep -Fq 'KERNEL_VERSION(6,15,0)' "$source_patch"; then
+     ! grep -Fq 'KERNEL_VERSION(6,15,0)' "$source_patch" ||
+     ! git apply --numstat "$source_patch" >/dev/null 2>&1; then
     echo "::error::Linux 6.18 Fibocom compatibility patch is missing or incomplete." >&2
     exit 1
   fi
@@ -212,9 +127,9 @@ fi
 
 # The selected Quectel QMI driver (1.2.9) predates Linux 6.15 hrtimer
 # initialization and Linux 6.18 usbnet bh_work conversion. Install a narrow
-# compatibility patch that keeps the vendor QMAP queue-wakeup hook by chaining
-# the initialized usbnet work callback; do not drop Quectel modem support.
-if grep -Eq '^CONFIG_PACKAGE_kmod-usb-net-qmi-wwan-quectel=(y|m)
+# compatibility patch that chains the initialized usbnet work callback so
+# Quectel's QMAP queue-wakeup behavior remains available.
+if grep -Eq '^CONFIG_PACKAGE_kmod-usb-net-qmi-wwan-quectel=(y|m)' .config; then
   quectel_dir="feeds/packages/kernel/quectel-qmi-wwan"
   quectel_makefile="$quectel_dir/Makefile"
   quectel_patch="$quectel_dir/patches/020-fix-build-for-kernel-6.18.patch"
@@ -230,35 +145,9 @@ if grep -Eq '^CONFIG_PACKAGE_kmod-usb-net-qmi-wwan-quectel=(y|m)
      ! grep -Fq 'hrtimer_setup(&priv->agg_hrtimer' "$source_patch" ||
      ! grep -Fq 'qmi_usbnet_bh_work' "$source_patch" ||
      ! grep -Fq 'dev->bh_work.func = qmi_usbnet_bh_work' "$source_patch" ||
-     ! grep -Fq 'KERNEL_VERSION(6,15,0)' "$source_patch"; then
-    echo "::error::Linux 6.18 Quectel compatibility patch is missing or incomplete." >&2
-    exit 1
-  fi
-  mkdir -p "$quectel_dir/patches"
-  install -m 0644 "$source_patch" "$quectel_patch"
-  grep -Fq 'qmi_usbnet_bh_work' "$quectel_patch"
-  echo "Installed Linux 6.18 compatibility patch for selected Quectel QMI driver."
-fi
-
-echo "Unselected recursive-dependency feed links checked."
- .config; then
-  quectel_dir="feeds/packages/kernel/quectel-qmi-wwan"
-  quectel_makefile="$quectel_dir/Makefile"
-  quectel_patch="$quectel_dir/patches/020-fix-build-for-kernel-6.18.patch"
-  source_patch="$GITHUB_WORKSPACE/.github/patches/quectel-qmi-wwan/020-fix-build-for-kernel-6.18.patch"
-
-  if [ ! -f "$quectel_makefile" ] ||
-     ! grep -Fqx 'PKG_NAME:=quectel-qmi-wwan' "$quectel_makefile" ||
-     ! grep -Fqx 'PKG_VERSION:=1.2.9' "$quectel_makefile"; then
-    echo "::error::Selected Quectel QMI package metadata is missing or unexpected." >&2
-    exit 1
-  fi
-  if [ ! -s "$source_patch" ] ||
-     ! grep -Fq 'hrtimer_setup(&priv->agg_hrtimer' "$source_patch" ||
-     ! grep -Fq 'qmi_usbnet_bh_work' "$source_patch" ||
-     ! grep -Fq 'dev->bh_work.func = qmi_usbnet_bh_work' "$source_patch" ||
-     ! grep -Fq 'KERNEL_VERSION(6,15,0)' "$source_patch"; then
-    echo "::error::Linux 6.18 Quectel compatibility patch is missing or incomplete." >&2
+     ! grep -Fq 'KERNEL_VERSION(6,15,0)' "$source_patch" ||
+     ! git apply --numstat "$source_patch" >/dev/null 2>&1; then
+    echo "::error::Linux 6.18 Quectel compatibility patch is missing or invalid." >&2
     exit 1
   fi
   mkdir -p "$quectel_dir/patches"
