@@ -63,7 +63,11 @@ fi
 # tvheadend from immortalwrt/packages defines USERID tvheadend:dvb,
 # colliding with hardware-support's fixed dvb group (GID 49). As with SANE,
 # remove only the unselected feed link so Kconfig can parse all package metadata.
-if ! grep -Eq '^CONFIG_PACKAGE_tvheadend=(y|m)echo "Unselected recursive-dependency feed links checked."
+if ! grep -Eq '^CONFIG_PACKAGE_tvheadend=(y|m)$' .config; then
+  remove_unselected_link package/feeds/packages/tvheadend
+fi
+
+echo "Unselected recursive-dependency feed links checked."
  .config; then
   remove_unselected_link package/feeds/packages/tvheadend
 fi
