@@ -50,4 +50,14 @@ if ! grep -Eq '^CONFIG_PACKAGE_squeezelite-custom=(y|m)$' .config; then
   done
 fi
 
+# sane-backends from immortalwrt/packages defines USERID saned:scanner,
+# while the pinned vendor source's hardware-support package already owns the
+# scanner group (scanner-support, GID 47). Kconfig parses package metadata for
+# every installed feed symlink, so this duplicate group aborts prepare-tmpinfo
+# even when no scanner package is selected. Keep the feed only when a SANE
+# package is explicitly requested; otherwise remove its feed symlink safely.
+if ! grep -Eq '^CONFIG_PACKAGE_(sane-|sane-backends|sane-backends-all|libsane)' .config; then
+  remove_unselected_link package/feeds/packages/sane-backends
+fi
+
 echo "Unselected recursive-dependency feed links checked."
