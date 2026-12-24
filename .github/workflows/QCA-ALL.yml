@@ -14,6 +14,7 @@ on:
       - 'Config/**'
       - 'Scripts/**'
       - '.github/scripts/**'
+      - '.github/patches/**'
   #自动编译：当Auto-Clean运行完成后
   workflow_run:
     workflows: ["Auto-Clean"]
