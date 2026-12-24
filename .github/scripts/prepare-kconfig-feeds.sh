@@ -73,20 +73,18 @@ patch_group_id() {
     grep -n 'USERID' "$makefile" >&2 || true
     exit 1
   fi
-  sed -i "s#^$old_value$#$new_value#" "$makefile"
+  sed -i "s#^$old_value#$new_value#" "$makefile"
   grep -Fqx "$new_value" "$makefile"
 }
 
-if grep -Eq '^CONFIG_PACKAGE_(sane-[^=]*|libsane[^=]*)=(y|m)echo "Unselected recursive-dependency feed links checked."
- .config; then
+if grep -Eq '^CONFIG_PACKAGE_(sane-[^=]*|libsane[^=]*)=(y|m)' .config; then
   patch_group_id "feeds/packages/utils/sane-backends/Makefile" \
     "  USERID:=saned:scanner" "  USERID:=saned:scanner=47"
 else
   remove_unselected_link package/feeds/packages/sane-backends
 fi
 
-if grep -Eq '^CONFIG_PACKAGE_tvheadend=(y|m)echo "Unselected recursive-dependency feed links checked."
- .config; then
+if grep -Eq '^CONFIG_PACKAGE_tvheadend=(y|m)' .config; then
   patch_group_id "feeds/packages/multimedia/tvheadend/Makefile" \
     "  USERID:=tvheadend:dvb" "  USERID:=tvheadend:dvb=49"
 else
