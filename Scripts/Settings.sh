@@ -114,8 +114,10 @@ cat << 'EOF_WIFI_BODY' >> "$DEFAULT_WIFI_SCRIPT"
 # 在 rootfs 构建期 (IPKG_INSTROOT)：
 # 目标机物理射频硬件尚未探测，无线配置尚未就绪。
 # 必须退出非 0 状态以阻断 rootfs 构建阶段提前删除 (rm -f) 本初始化脚本，确保刷机后首次冷启动正常执行。
+# Never generate the real key while constructing the image. Keep this
+# uci-defaults script for the device's first boot.
 if [ -n "$IPKG_INSTROOT" ]; then
-	[ -f "$IPKG_INSTROOT/etc/config/wireless" ] || exit 1
+	exit 1
 fi
 
 # 检查是否为保留配置升级 (sysupgrade) 或系统已存在既有无线配置：
