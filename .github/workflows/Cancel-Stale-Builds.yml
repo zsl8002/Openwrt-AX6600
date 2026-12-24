@@ -1,0 +1,34 @@
+name: Cancel Stale AX6600 Builds
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/**'
+      - 'Scripts/Settings.sh'
+      - 'Config/**'
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  cancel-stale:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      GH_TOKEN: ${{github.token}}
+    steps:
+      - name: Cancel older QCA-ALL runs on main
+        shell: bash
+        run: |
+          set -euo pipefail
+          for STATUS in queued in_progress; do
+            gh run list --repo "$GITHUB_REPOSITORY" --workflow QCA-ALL.yml --branch main --status "$STATUS" --json databaseId,headSha,headBranch --limit 100 > "$RUNNER_TEMP/qca-runs.json"
+            while IFS= read -r RUN_ID; do
+              [ -n "$RUN_ID" ] || continue
+              echo "Canceling stale QCA-ALL run $RUN_ID (not built from $GITHUB_SHA)"
+              gh run cancel "$RUN_ID" --repo "$GITHUB_REPOSITORY" || true
+            done < <(jq -r --arg current "$GITHUB_SHA" '.[] | select(.headBranch == "main" and .headSha != $current) | .databaseId' "$RUNNER_TEMP/qca-runs.json")
+          done

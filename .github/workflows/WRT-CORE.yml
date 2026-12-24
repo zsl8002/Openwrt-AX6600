@@ -41,9 +41,6 @@ on:
         required: false
         type: boolean
         default: false
-    secrets:
-      WRT_WORD:
-        required: false
 
 permissions:
   contents: write
@@ -179,6 +176,7 @@ jobs:
       - name: Check Scripts
         run: |
           find ./ -maxdepth 3 -type f -iregex ".*\(txt\|sh\)$" -exec dos2unix {} \; -exec chmod +x {} \;
+          bash -n "$GITHUB_WORKSPACE/Scripts/Settings.sh"
 
       # Cache lifecycle adapted from VIKINGYFY/OpenWRT-CI (MIT, Copyright 2026 VIKINGYFY).
       - name: Initialize Cache Values
@@ -276,21 +274,8 @@ jobs:
           $GITHUB_WORKSPACE/.github/scripts/prepare-i2c-tools.sh
 
       - name: Custom Settings
-        env:
-          WRT_WORD: ${{secrets.WRT_WORD}}
         run: |
           cd ./wrt/
-
-          # Config-only validation never publishes firmware; use an ephemeral key
-          # if the repository secret is absent. Real firmware builds still require
-          # the unique WRT_WIFI_PASSWORD secret.
-          if [[ "$WRT_TEST" == "true" ]]; then
-            WRT_WORD="${WRT_WORD:-$(openssl rand -hex 16)}"
-          elif [[ -z "${WRT_WORD:-}" ]]; then
-            echo "::error::Configure repository secret WRT_WIFI_PASSWORD (12-63 characters) before building firmware."
-            exit 1
-          fi
-          export WRT_WORD
 
           if [[ "${WRT_CONFIG,,}" == *"test"* ]]; then
             cat $GITHUB_WORKSPACE/Config/$WRT_CONFIG.txt >> .config
@@ -745,10 +730,10 @@ jobs:
 
             🔐 默认登录信息
             管理地址：${{ env.WRT_IP }}
-            管理密码：首次启动时请使用构建参数中设置的密码；请勿在公开 Release 中发布凭据。
-
+            管理密码：首次通过有线 LAN 登录后，请立即设置 root 管理密码。
+            
             WiFi 名称：${{ env.WRT_SSID }}
-            WiFi 密码：首次启动时请使用构建参数中设置的密码；请勿在公开 Release 中发布凭据。
+            WiFi 密码：首次启动时在路由器本机随机生成；设置 root 密码后，通过 SSH 执行 `cat /root/wifi-initial-password` 查看。
             ━━━━━━━━━━━━━━━━━━━━━━━
 
             📶 WiFi 推荐设置（雅典娜三频三 WiFi）

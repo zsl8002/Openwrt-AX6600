@@ -32,67 +32,9 @@ apply_sed_to_matches "./feeds/luci/modules/luci-mod-status/" "10_system.js" "s/(
 # 2. 注入 uci-defaults 脚本 (99-default-wifi)，仅在全新刷机/无既有配置时生效，保留配置升级绝不破坏用户既有配置
 # =========================================================
 TARGET_SSID="${WRT_SSID:-OWRT}"
-TARGET_WORD="${WRT_WORD:?WRT_WORD must be provided as a unique non-default Wi-Fi password}"
-if [[ "$TARGET_WORD" == "12345678" || ${#TARGET_WORD} -lt 12 || ${#TARGET_WORD} -gt 63 ]]; then
-	echo "::error::WRT_WORD must be unique and 12–63 characters; the insecure factory default is forbidden."
+if [[ -z "$TARGET_SSID" || ${#TARGET_SSID} -gt 32 ]]; then
+	echo "::error::WRT_SSID must contain 1-32 characters."
 	exit 1
-fi
-
-escape_sed() {
-	local str="$1"
-	str="${str//\\/\\\\}"
-	str="${str//&/\\&}"
-	str="${str//\//\\/}"
-	printf '%s' "$str"
-}
-
-escape_ucode_str() {
-	local str="$1"
-	str="${str//\\/\\\\}"
-	str="${str//\'/\\\'}"
-	printf '%s' "$str"
-}
-
-escape_sh_uci_str() {
-	local str="$1"
-	if [[ "$str" == *"'"* ]]; then
-		str="${str//\\/\\\\}"
-		str="${str//\"/\\\"}"
-		str="${str//\$/\\\$}"
-		printf '"%s"' "$str"
-	else
-		printf "'%s'" "$str"
-	fi
-}
-
-patch_wifi_template() {
-	local TPL="$1"
-	[ -f "$TPL" ] || return 0
-	if [[ "$TPL" == *".uc" ]]; then
-		local safe_ssid safe_key
-		safe_ssid=$(escape_sed "$(escape_ucode_str "$TARGET_SSID")")
-		safe_key=$(escape_sed "$(escape_ucode_str "$TARGET_WORD")")
-		sed -i "s/ssid: ['\"][^'\"]*['\"]/ssid: '$safe_ssid'/g" "$TPL" 2>/dev/null || true
-		sed -i "s/encryption: ['\"]none['\"]/encryption: 'psk2',\n\t\tkey: '$safe_key'/g" "$TPL" 2>/dev/null || true
-		sed -i "s/disabled:[[:space:]]*1/disabled: 0,\n\t\tcountry: 'CN'/g" "$TPL" 2>/dev/null || true
-	elif [[ "$TPL" == *".sh" ]]; then
-		local safe_ssid safe_key
-		safe_ssid=$(escape_sed "$(escape_sh_uci_str "$TARGET_SSID")")
-		safe_key=$(escape_sed "$(escape_sh_uci_str "$TARGET_WORD")")
-		sed -i "s/option disabled ['\"]\?1['\"]\?/option disabled '0'\n\t\toption country 'CN'/g" "$TPL" 2>/dev/null || true
-		sed -i "s/option ssid ['\"]\?[^'\"]*['\"]\?/option ssid $safe_ssid/g" "$TPL" 2>/dev/null || true
-		sed -i "s/option encryption ['\"]\?none['\"]\?/option encryption 'psk2'\n\t\toption key $safe_key/g" "$TPL" 2>/dev/null || true
-	fi
-}
-
-MATCH_TPLS=$(find ./package ./feeds -type f \( -name "mac80211.sh" -o -name "mac80211.uc" \) 2>/dev/null || true)
-if [ -n "$MATCH_TPLS" ]; then
-	while IFS= read -r match_tpl; do
-		[ -n "$match_tpl" ] && patch_wifi_template "$match_tpl"
-	done <<< "$MATCH_TPLS"
-else
-	WIFI_UC="./package/network/config/wifi-scripts/files/lib/wifi/mac80211.uc"
-	patch_wifi_template "$WIFI_UC"
 fi
 
 WIFI_DEFAULTS_DIR="./package/base-files/files/etc/uci-defaults"
@@ -107,8 +49,8 @@ SYS_PREFIX="${IPKG_INSTROOT:-${SIM_ROOT:-}}"
 
 EOF_WIFI_HEAD
 
-# 使用 printf %q 安全写入 SSID 与 KEY，彻底杜绝任何特殊字符引起的 sed 替换损坏或 shell 语法错误
-printf 'SSID=%q\nKEY=%q\n\n' "$TARGET_SSID" "$TARGET_WORD" >> "$DEFAULT_WIFI_SCRIPT"
+# 只写入非敏感 SSID；Wi-Fi 密钥在设备首次启动时本机随机生成。
+printf 'SSID=%q\n\n' "$TARGET_SSID" >> "$DEFAULT_WIFI_SCRIPT"
 
 cat << 'EOF_WIFI_BODY' >> "$DEFAULT_WIFI_SCRIPT"
 # 在 rootfs 构建期 (IPKG_INSTROOT)：
@@ -120,11 +62,32 @@ fi
 
 # 检查是否为保留配置升级 (sysupgrade) 或系统已存在既有无线配置：
 # 在保留配置升级场景下，/etc/config/wireless 会在系统启动前被 sysupgrade 备份还原。
-# 首次刷机使用本次构建提供的唯一 Wi-Fi 密码；不得使用公开或通用默认密码，
-# 严禁篡改或覆盖用户的自定义 SSID、密码、加密协议及射频参数！
+# 首次刷机在设备本机生成唯一随机 Wi-Fi 密码，不把密码写入固件镜像。
+# 严禁覆盖 sysupgrade 保留的用户自定义 SSID、密码、加密协议及射频参数！
 if [ -s "$SYS_PREFIX/etc/config/wireless" ] || [ -f "$SYS_PREFIX/etc/config/wireless" ]; then
 	exit 0
 fi
+
+# First boot only: generate a 128-bit random WPA2 key on the router itself.
+# The plaintext key is stored outside the firmware image, readable only by root.
+KEY_FILE="$SYS_PREFIX/root/wifi-initial-password"
+KEY=""
+if [ -s "$KEY_FILE" ]; then
+	KEY=$(cat "$KEY_FILE" 2>/dev/null || true)
+fi
+case "$KEY" in
+	''|*[!0-9a-f]*) KEY="" ;;
+esac
+if [ "${#KEY}" -ne 32 ]; then
+	KEY=$(od -An -N16 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n')
+	case "$KEY" in
+		''|*[!0-9a-f]*) exit 1 ;;
+	esac
+	[ "${#KEY}" -eq 32 ] || exit 1
+	mkdir -p "$SYS_PREFIX/root"
+	(umask 077; printf '%s\n' "$KEY" > "$KEY_FILE") || exit 1
+fi
+chmod 600 "$KEY_FILE" 2>/dev/null || true
 
 WIFI_CMD="/sbin/wifi"
 if [ -n "$SYS_PREFIX" ] && [ -x "$SYS_PREFIX/sbin/wifi" ]; then
