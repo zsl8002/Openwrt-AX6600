@@ -20,14 +20,14 @@
  #endif
  
  #ifdef QUECTEL_BRIDGE_MODE
-@@ -888,6 +893,7 @@
+@@ -888,5 +893,6 @@
  
  #if defined(QUECTEL_UL_DATA_AGG)
 +#if LINUX_VERSION_CODE < KERNEL_VERSION(6,18,0)
  static void usbnet_bh(unsigned long data) {
  	sQmiWwanQmap *pQmapDev = (sQmiWwanQmap *)data;
  	struct tasklet_struct *t = &pQmapDev->usbnet_bh;
-@@ -907,6 +913,22 @@ static void usbnet_bh(unsigned long data) {
+@@ -907,5 +913,25 @@ static void usbnet_bh(unsigned long data) {
  	}
  }
 +#else
@@ -66,7 +66,7 @@
  	INIT_WORK(&priv->agg_wq, rmnet_usb_tx_agg_work);
  	ktime_get_ts64(&priv->agg_time);
  	spin_lock_init(&priv->agg_lock);
-@@ -2255,8 +2281,13 @@ static int qmi_wwan_bind(struct usbnet *dev, struct usb_interface *intf)
+@@ -2255,6 +2281,11 @@ static int qmi_wwan_bind(struct usbnet *dev, struct usb_interface *intf)
  
  				if (pQmapDev->use_rmnet_usb && !one_card_mode) {
 +#if LINUX_VERSION_CODE < KERNEL_VERSION(6,18,0)
