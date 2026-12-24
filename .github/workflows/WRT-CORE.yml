@@ -236,7 +236,7 @@ jobs:
           # The vendor source is pinned to the OpenWrt 25.12 generation.
           # Keep the packages feed on the matching stable branch; its Rust
           # host package requires rust-values.mk from that branch.
-          sed -i -E 's#^(src-git packages https://github.com/immortalwrt/packages\\.git)(;[^[:space:]]+)?$#\\1;openwrt-25.12#' feeds.conf.default
+          sed -i -E 's#^(src-git packages https://github.com/immortalwrt/packages\.git)(;[^[:space:]]+)?$#\1;openwrt-25.12#' feeds.conf.default
           grep -Fxq 'src-git packages https://github.com/immortalwrt/packages.git;openwrt-25.12' feeds.conf.default
 
       - name: Update Feeds
