@@ -324,6 +324,9 @@ jobs:
           fi
 
           make clean -j$(nproc)
+          # Force both patched modem modules to rebuild; restored build caches must not
+          # let an old .built stamp bypass the compatibility patches.
+          make package/feeds/packages/fibocom-qmi-wwan/clean package/feeds/packages/quectel-qmi-wwan/clean
 
           # Fail closed: never publish firmware whose actual OpenWrt/ImmortalWrt
           VERSION_NUMBER=$(awk -F'"' '/^CONFIG_VERSION_NUMBER="/ { print $2; exit }' .config)
