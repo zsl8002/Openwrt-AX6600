@@ -28,13 +28,71 @@ apply_sed_to_matches "./feeds/luci/modules/luci-mod-status/" "10_system.js" "s/(
 
 # =========================================================
 # WiFi 默认配置与安全加固：
-# 1. 兼容现代 ucode 模板 (mac80211.uc) 与经典 shell 模板 (mac80211.sh)，源码构建期原生植入默认配置
-# 2. 注入 uci-defaults 脚本 (99-default-wifi)，仅在全新刷机/无既有配置时生效，保留配置升级绝不破坏用户既有配置
+# 1. 兼容现代 ucode 与经典 shell 无线模板，源码构建期只植入非敏感占位标记
+# 2. 首次启动在路由器本机生成随机密钥；保留配置升级绝不覆盖用户既有无线配置
 # =========================================================
 TARGET_SSID="${WRT_SSID:-OWRT}"
+TARGET_KEY_PLACEHOLDER="WIFI_INITIAL_KEY_PLACEHOLDER"
 if [[ -z "$TARGET_SSID" || ${#TARGET_SSID} -gt 32 ]]; then
 	echo "::error::WRT_SSID must contain 1-32 characters."
 	exit 1
+fi
+
+escape_sed() {
+	local str="$1"
+	str="${str//\\/\\\\}"
+	str="${str//&/\\&}"
+	str="${str//\//\\/}"
+	printf '%s' "$str"
+}
+
+escape_ucode_str() {
+	local str="$1"
+	str="${str//\\/\\\\}"
+	str="${str//\'/\\\'}"
+	printf '%s' "$str"
+}
+
+escape_sh_uci_str() {
+	local str="$1"
+	if [[ "$str" == *"'"* ]]; then
+		str="${str//\\/\\\\}"
+		str="${str//\"/\\\"}"
+		str="${str//\$/\\\$}"
+		printf '"%s"' "$str"
+	else
+		printf "'%s'" "$str"
+	fi
+}
+
+patch_wifi_template() {
+	local TPL="$1"
+	[ -f "$TPL" ] || return 0
+	if [[ "$TPL" == *".uc" ]]; then
+		local safe_ssid safe_key
+		safe_ssid=$(escape_sed "$(escape_ucode_str "$TARGET_SSID")")
+		safe_key=$(escape_sed "$(escape_ucode_str "$TARGET_KEY_PLACEHOLDER")")
+		sed -i "s/ssid: ['\"][^'\"]*['\"]/ssid: '$safe_ssid'/g" "$TPL" 2>/dev/null || true
+		sed -i "s/encryption: ['\"]none['\"]/encryption: 'psk2',\n\t\tkey: '$safe_key'/g" "$TPL" 2>/dev/null || true
+		sed -i "s/disabled:[[:space:]]*1/disabled: 0,\n\t\tcountry: 'CN'/g" "$TPL" 2>/dev/null || true
+	elif [[ "$TPL" == *".sh" ]]; then
+		local safe_ssid safe_key
+		safe_ssid=$(escape_sed "$(escape_sh_uci_str "$TARGET_SSID")")
+		safe_key=$(escape_sed "$(escape_sh_uci_str "$TARGET_KEY_PLACEHOLDER")")
+		sed -i "s/option disabled ['\"]\?1['\"]\?/option disabled '0'\n\t\toption country 'CN'/g" "$TPL" 2>/dev/null || true
+		sed -i "s/option ssid ['\"]\?[^'\"]*['\"]\?/option ssid $safe_ssid/g" "$TPL" 2>/dev/null || true
+		sed -i "s/option encryption ['\"]\?none['\"]\?/option encryption 'psk2'\n\t\toption key $safe_key/g" "$TPL" 2>/dev/null || true
+	fi
+}
+
+MATCH_TPLS=$(find ./package ./feeds -type f \( -name "mac80211.sh" -o -name "mac80211.uc" \) 2>/dev/null || true)
+if [ -n "$MATCH_TPLS" ]; then
+	while IFS= read -r match_tpl; do
+		[ -n "$match_tpl" ] && patch_wifi_template "$match_tpl"
+	done <<< "$MATCH_TPLS"
+else
+	WIFI_UC="./package/network/config/wifi-scripts/files/lib/wifi/mac80211.uc"
+	patch_wifi_template "$WIFI_UC"
 fi
 
 WIFI_DEFAULTS_DIR="./package/base-files/files/etc/uci-defaults"
@@ -49,8 +107,8 @@ SYS_PREFIX="${IPKG_INSTROOT:-${SIM_ROOT:-}}"
 
 EOF_WIFI_HEAD
 
-# 只写入非敏感 SSID；Wi-Fi 密钥在设备首次启动时本机随机生成。
-printf 'SSID=%q\n\n' "$TARGET_SSID" >> "$DEFAULT_WIFI_SCRIPT"
+# 使用 printf %q 安全写入 SSID 与 KEY，彻底杜绝任何特殊字符引起的 sed 替换损坏或 shell 语法错误
+printf 'SSID=%q\nKEY_PLACEHOLDER=%q\n\n' "$TARGET_SSID" "$TARGET_KEY_PLACEHOLDER" >> "$DEFAULT_WIFI_SCRIPT"
 
 cat << 'EOF_WIFI_BODY' >> "$DEFAULT_WIFI_SCRIPT"
 # 在 rootfs 构建期 (IPKG_INSTROOT)：
@@ -62,14 +120,30 @@ fi
 
 # 检查是否为保留配置升级 (sysupgrade) 或系统已存在既有无线配置：
 # 在保留配置升级场景下，/etc/config/wireless 会在系统启动前被 sysupgrade 备份还原。
-# 首次刷机在设备本机生成唯一随机 Wi-Fi 密码，不把密码写入固件镜像。
-# 严禁覆盖 sysupgrade 保留的用户自定义 SSID、密码、加密协议及射频参数！
+# A template-generated config contains the public placeholder. A user/sysupgrade
+# config without that marker is preserved exactly as-is.
 if [ -s "$SYS_PREFIX/etc/config/wireless" ] || [ -f "$SYS_PREFIX/etc/config/wireless" ]; then
-	exit 0
+	grep -q "$KEY_PLACEHOLDER" "$SYS_PREFIX/etc/config/wireless" || exit 0
 fi
 
-# First boot only: generate a 128-bit random WPA2 key on the router itself.
-# The plaintext key is stored outside the firmware image, readable only by root.
+WIFI_CMD="/sbin/wifi"
+if [ -n "$SYS_PREFIX" ] && [ -x "$SYS_PREFIX/sbin/wifi" ]; then
+	WIFI_CMD="$SYS_PREFIX/sbin/wifi"
+elif ! [ -x "$WIFI_CMD" ]; then
+	if command -v wifi >/dev/null 2>&1; then
+		WIFI_CMD="wifi"
+	else
+		exit 0
+	fi
+fi
+
+# 全新刷机 / 恢复出厂设置场景：调用 wifi config 探测并生成初始无线配置
+"$WIFI_CMD" config 2>/dev/null || true
+
+[ -s "$SYS_PREFIX/etc/config/wireless" ] || exit 0
+grep -q "$KEY_PLACEHOLDER" "$SYS_PREFIX/etc/config/wireless" || exit 0
+
+# Generate the real key only on the router, after identifying the template marker.
 KEY_FILE="$SYS_PREFIX/root/wifi-initial-password"
 KEY=""
 if [ -s "$KEY_FILE" ]; then
@@ -88,22 +162,6 @@ if [ "${#KEY}" -ne 32 ]; then
 	(umask 077; printf '%s\n' "$KEY" > "$KEY_FILE") || exit 1
 fi
 chmod 600 "$KEY_FILE" 2>/dev/null || true
-
-WIFI_CMD="/sbin/wifi"
-if [ -n "$SYS_PREFIX" ] && [ -x "$SYS_PREFIX/sbin/wifi" ]; then
-	WIFI_CMD="$SYS_PREFIX/sbin/wifi"
-elif ! [ -x "$WIFI_CMD" ]; then
-	if command -v wifi >/dev/null 2>&1; then
-		WIFI_CMD="wifi"
-	else
-		exit 0
-	fi
-fi
-
-# 全新刷机 / 恢复出厂设置场景：调用 wifi config 探测并生成初始无线配置
-"$WIFI_CMD" config 2>/dev/null || true
-
-[ -s "$SYS_PREFIX/etc/config/wireless" ] || exit 0
 
 UCI_CMD="uci"
 if [ -n "$SYS_PREFIX" ]; then
@@ -144,6 +202,10 @@ exit 0
 EOF_WIFI_BODY
 
 chmod +x "$DEFAULT_WIFI_SCRIPT"
+sh -n "$DEFAULT_WIFI_SCRIPT" || {
+	echo "::error::Generated 99-default-wifi script has invalid shell syntax."
+	exit 1
+}
 
 # =========================================================
 # 闪存寿命与存储保护：合规初始化每周 fstrim 定时调度 (防止高频 Docker 磨损 eMMC)
