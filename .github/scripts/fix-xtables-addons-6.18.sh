@@ -59,66 +59,9 @@ path = Path(sys.argv[1])
 data = path.read_text()
 start = data.index("+++ b/extensions/LUA/Kbuild\\n")
 end = data.index("--- /dev/null\\n", start)
-block = """+++ b/extensions/LUA/Kbuild
-@@ -0,0 +1,54 @@
-+# -*- Makefile -*-
-+
-+# Adding debug options
-+ccflags-y += -DDEBUG
-+
-+obj-m += xt_LUA.o
-+
-+ccflags-y += -I$(src)/prot_buf_new
-+
-+xt_LUA-y += xt_LUA_target.o \
-+
-+xt_LUA-y += nf_lua.o \
-+			prot_buf_helpers.o \
-+			byte_array.o \
-+			controller.o \
-+			prot_buf_ethernet.o \
-+			prot_buf_icmp.o \
-+			prot_buf_ip.o \
-+			prot_buf_raw.o \
-+			prot_buf_tcp.o \
-+			prot_buf_udp.o \
-+			prot_buf_tftp.o \
-+			prot_buf_dynamic.o \
-+
-+
-+# Enable <stddef.h> <stdarg.h>
-+ccflags-y += -I$(src)/prot_buf_new
-+# Adding Lua Support (embedded Lua and libc shims)
-+ccflags-y += -I$(src)/lua -I$(src)/lua/include
-+ccflags-y += -isystem $(shell $(CC) -print-file-name=include)
-+
-+xt_LUA-y += lua/lapi.o \
-+			lua/lbaselib.o \
-+			lua/lcode.o \
-+			lua/ldebug.o \
-+			lua/ldo.o \
-+			lua/ldump.o \
-+			lua/lfunc.o \
-+			lua/lgc.o \
-+			lua/llex.o \
-+			lua/lmem.o \
-+			lua/lobject.o \
-+			lua/lopcodes.o \
-+			lua/lparser.o \
-+			lua/lstate.o \
-+			lua/lstring.o \
-+			lua/lstrlib.o \
-+			lua/ltable.o \
-+			lua/ltablib.o \
-+			lua/ltm.o \
-+			lua/lundump.o \
-+			lua/lvm.o \
-+			lua/lzio.o \
-+			lua/lauxlib.o \
-"""
+block = "+++ b/extensions/LUA/Kbuild\n@@ -0,0 +1,54 @@\n+# -*- Makefile -*-\n+\n+# Adding debug options\n+ccflags-y += -DDEBUG\n+\n+obj-m += xt_LUA.o\n+\n+ccflags-y += -I$(src)/prot_buf_new\n+\n+xt_LUA-y += xt_LUA_target.o \\\n+\n+xt_LUA-y += nf_lua.o \\\n+\t\t\tprot_buf_helpers.o \\\n+\t\t\tbyte_array.o \\\n+\t\t\tcontroller.o \\\n+\t\t\tprot_buf_ethernet.o \\\n+\t\t\tprot_buf_icmp.o \\\n+\t\t\tprot_buf_ip.o \\\n+\t\t\tprot_buf_raw.o \\\n+\t\t\tprot_buf_tcp.o \\\n+\t\t\tprot_buf_udp.o \\\n+\t\t\tprot_buf_tftp.o \\\n+\t\t\tprot_buf_dynamic.o \\\n+\n+\n+# Enable <stddef.h> <stdarg.h>\n+ccflags-y += -I$(src)/prot_buf_new\n+# Adding Lua Support (embedded Lua and libc shims)\n+ccflags-y += -I$(src)/lua -I$(src)/lua/include\n+ccflags-y += -isystem $(shell $(CC) -print-file-name=include)\n+\n+xt_LUA-y += lua/lapi.o \\\n+\t\t\tlua/lbaselib.o \\\n+\t\t\tlua/lcode.o \\\n+\t\t\tlua/ldebug.o \\\n+\t\t\tlua/ldo.o \\\n+\t\t\tlua/ldump.o \\\n+\t\t\tlua/lfunc.o \\\n+\t\t\tlua/lgc.o \\\n+\t\t\tlua/llex.o \\\n+\t\t\tlua/lmem.o \\\n+\t\t\tlua/lobject.o \\\n+\t\t\tlua/lopcodes.o \\\n+\t\t\tlua/lparser.o \\\n+\t\t\tlua/lstate.o \\\n+\t\t\tlua/lstring.o \\\n+\t\t\tlua/lstrlib.o \\\n+\t\t\tlua/ltable.o \\\n+\t\t\tlua/ltablib.o \\\n+\t\t\tlua/ltm.o \\\n+\t\t\tlua/lundump.o \\\n+\t\t\tlua/lvm.o \\\n+\t\t\tlua/lzio.o \\\n+\t\t\tlua/lauxlib.o \\\n"
 path.write_text(data[:start] + block + data[end:])
 PY
-
 if grep -q '^@@ -0,0 +1,51 @@' "$LUA_PATCH" ||
    grep -q '^+EXTRA_CFLAGS +=' "$LUA_PATCH" ||
    ! grep -q '^+ccflags-y += -isystem $(shell $(CC) -print-file-name=include)$' "$LUA_PATCH" ||
