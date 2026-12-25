@@ -1,4 +1,5 @@
 #CI项目
+# Rebuild after xtables-addons 3.30 compatibility patch update.
 name: QCA-ALL
 
 #CI计划
