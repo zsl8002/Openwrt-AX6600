@@ -407,7 +407,14 @@ jobs:
           done
 
           # SONiC FullCone 已取代旧式 FullCone 内核包；旧包与 SONiC 明确冲突，不得加入固件。
-          if grep -Eq '^CONFIG_PACKAGE_(kmod-nft-fullcone|kmod-ipt-fullconenat)=(y|m)          if [[ "${WRT_PROFILE_UPPER:-${WRT_PROFILE}}" == "PLUS" ]]; then
+          if grep -Eq '^CONFIG_PACKAGE_(kmod-nft-fullcone|kmod-ipt-fullconenat)=(y|m)$' .config; then
+            echo "::error::检测到与 SONiC FullCone 冲突的旧式 FullCone 内核包。"
+            grep -E '^CONFIG_PACKAGE_(kmod-nft-fullcone|kmod-ipt-fullconenat)=' .config
+            FAIL=1
+          fi
+
+          # 6. PLUS 核心插件入选断言 (当 WRT_PROFILE 为 PLUS 时)
+          if [[ "${WRT_PROFILE_UPPER:-${WRT_PROFILE}}" == "PLUS" ]]; then
             echo "--- 检查 PLUS 核心插件意图一致性 ---"
             for PKG in luci-app-passwall luci-i18n-passwall-zh-cn luci-app-adguardhome luci-app-wolultra luci-theme-argon; do
               PKG_INTENT="CONFIG_PACKAGE_${PKG}=y"
