@@ -253,6 +253,7 @@ jobs:
           ./scripts/feeds install -a
           # 额外强制安装缺失的 python 依赖
           ./scripts/feeds install -f python3-pysocks python3-unidecode
+          bash "$GITHUB_WORKSPACE/.github/scripts/fix-xtables-addons-6.18.sh" "$GITHUB_WORKSPACE/wrt"
 
 
       - name: Custom Packages
