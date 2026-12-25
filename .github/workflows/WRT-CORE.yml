@@ -601,20 +601,33 @@ jobs:
               echo "::error::Host APK executable is missing: $APK_HOST"
               exit 1
             fi
-            APK_PUBLIC_KEY=$(find ./build_dir -type f -path '*/etc/apk/keys/public-key.pem' -print -quit)
-            if [[ -z "$APK_PUBLIC_KEY" || ! -s "$APK_PUBLIC_KEY" ]]; then
-              echo "::error::The firmware rootfs does not contain the APK repository public key."
+            # Do not accept a key from a package-install staging directory
+            # (for example base-files/ipkg-*/base-files/etc/apk/keys). Select
+            # the key and APK executable from the same completed target rootfs.
+            APK_PUBLIC_KEY=""
+            APK_ROOT=""
+            while IFS= read -r CANDIDATE_KEY; do
+              CANDIDATE_ROOT="${CANDIDATE_KEY%/etc/apk/keys/public-key.pem}"
+              if [[ -s "$CANDIDATE_KEY" && -x "$CANDIDATE_ROOT/usr/bin/apk" ]]; then
+                APK_PUBLIC_KEY="$CANDIDATE_KEY"
+                APK_ROOT="$CANDIDATE_ROOT"
+                break
+              fi
+            done < <(find ./build_dir -type f -path '*/etc/apk/keys/public-key.pem' -print | sort)
+
+            if [[ -z "$APK_PUBLIC_KEY" ]]; then
+              echo "::error::Could not find a completed firmware rootfs containing both the APK public key and /usr/bin/apk."
+              echo "Discovered APK public-key candidates:"
+              find ./build_dir -type f -path '*/etc/apk/keys/public-key.pem' -print | sort || true
+              echo "Discovered APK executable candidates:"
+              find ./build_dir -type f -path '*/usr/bin/apk' -print | sort || true
               exit 1
             fi
             APK_KEYS_DIR=$(dirname "$APK_PUBLIC_KEY")
             # Guard against a mixed APK/libubox rootfs. The executable shipped
             # in the image must resolve every libubox SONAME it requests.
-            APK_ROOT="${APK_PUBLIC_KEY%/etc/apk/keys/public-key.pem}"
             APK_BINARY="$APK_ROOT/usr/bin/apk"
-            if [[ ! -x "$APK_BINARY" ]]; then
-              echo "::error::APK binary missing from the same rootfs that contains the repository key: $APK_BINARY"
-              exit 1
-            fi
+            echo "Using completed firmware rootfs for APK verification: $APK_ROOT"
             if ! command -v readelf >/dev/null 2>&1; then
               echo "::error::readelf is required for APK/libubox ABI validation."
               exit 1
