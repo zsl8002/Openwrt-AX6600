@@ -693,14 +693,20 @@ jobs:
           # Query GitHub's Contents API (authenticated) to verify the exact files
           # landed on the public feed branch without decoding the binary index.
           TARGET_INDEX_PATH="$WRT_TAG/targets/$WRT_TARGET/$WRT_SUBTARGET/packages/packages.adb"
-          TARGET_JSON_PATH="$WRT_TAG/targets/$WRT_TARGET/$WRT_SUBTARGET/packages/index.json"
           ARCH_INDEX_PATH="$WRT_TAG/packages/$WRT_ARCH/packages.adb"
-          ARCH_JSON_PATH="$WRT_TAG/packages/$WRT_ARCH/index.json"
-          for FEED_PATH in "$TARGET_INDEX_PATH" "$TARGET_JSON_PATH" "$ARCH_INDEX_PATH" "$ARCH_JSON_PATH"; do
-            echo "Checking published APK feed file: $FEED_PATH"
+          # APK v3 repositories are defined by packages.adb plus the adjacent
+          # .apk files. index.json is not an OpenWrt APK repository requirement
+          # and is not emitted consistently by all target build systems.
+          for FEED_PATH in "$TARGET_INDEX_PATH" "$ARCH_INDEX_PATH"; do
+            echo "Checking published APK repository index: $FEED_PATH"
             gh api "repos/$GITHUB_REPOSITORY/contents/$FEED_PATH?ref=$WRT_FEED_BRANCH" --jq '.sha' >/dev/null
           done
-          echo "Signed APK repository published; both authenticated indexes and metadata are present: $WRT_FEED_ROOT"
+          # Confirm the public key is included with the published feed tree.
+          KEY_PATH="$WRT_TAG/targets/$WRT_TARGET/$WRT_SUBTARGET/packages/public-key.pem"
+          if [[ -f "$SRC/targets/$WRT_TARGET/$WRT_SUBTARGET/packages/public-key.pem" ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/contents/$KEY_PATH?ref=$WRT_FEED_BRANCH" --jq '.sha' >/dev/null
+          fi
+          echo "Signed APK repository published; both authenticated packages.adb indexes are present: $WRT_FEED_ROOT"
 
       - name: Build Summary
         run: |
