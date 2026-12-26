@@ -1,0 +1,8 @@
+{
+  "version": 2,
+  "architecture": "aarch64_cortex-a53",
+  "packages": {
+    "shadowsocksr-libev-ssr-local": "2.5.6-r13",
+    "shadowsocksr-libev-ssr-redir": "2.5.6-r13"
+  }
+}
