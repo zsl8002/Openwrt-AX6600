@@ -339,7 +339,15 @@ jobs:
           fi
 
           bash "$GITHUB_WORKSPACE/.github/scripts/prepare-kconfig-feeds.sh" "$GITHUB_WORKSPACE/wrt"
+
+          # Build a matching, device-specific ImageBuilder for the dedicated AX6600 ASU.
+          # Keep package repositories remote: the ImageBuilder must use this build's
+          # immutable signed APK feeds, not a bundled/stale package snapshot.
+          printf 'CONFIG_IB=y\nCONFIG_IB_STANDALONE=n\nCONFIG_JSON_OVERVIEW_IMAGE_INFO=y\n' >> .config
           make defconfig -j$(nproc)
+          grep -Fq 'CONFIG_IB=y' .config || { echo "ImageBuilder support missing after defconfig"; exit 1; }
+          grep -Fq '# CONFIG_IB_STANDALONE is not set' .config || { echo "ImageBuilder must use remote signed APK repositories"; exit 1; }
+          grep -Fq 'CONFIG_JSON_OVERVIEW_IMAGE_INFO=y' .config || { echo "Image metadata JSON generation missing"; exit 1; }
 
           # Pin this firmware to its own immutable, signed APK repository.
           WRT_FEED_ROOT="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${WRT_FEED_BRANCH}/${WRT_TAG}"
@@ -351,6 +359,11 @@ jobs:
             grep '^CONFIG_VERSION_REPO=' .config || true
             exit 1
           fi
+          # The second defconfig above can rewrite unrelated Kconfig symbols.
+          # Re-check ImageBuilder settings after the final Kconfig normalization.
+          grep -Fq 'CONFIG_IB=y' .config || { echo "::error::ImageBuilder support was dropped by final defconfig"; exit 1; }
+          grep -Fq '# CONFIG_IB_STANDALONE is not set' .config || { echo "::error::ImageBuilder remote signed APK mode was dropped by final defconfig"; exit 1; }
+          grep -Fq 'CONFIG_JSON_OVERVIEW_IMAGE_INFO=y' .config || { echo "::error::ImageBuilder profile metadata generation was dropped by final defconfig"; exit 1; }
           if ! grep -q '^CONFIG_SIGNED_PACKAGES=y$' .config; then
             echo "::error::Signed APK repository indexes are mandatory."
             exit 1
@@ -597,6 +610,61 @@ jobs:
           make -j$(nproc) BUILD_TIME_LOG="$GITHUB_WORKSPACE/build-reports/parallel.tsv" || \
             make -j1 V=s BUILD_TIME_LOG="$GITHUB_WORKSPACE/build-reports/serial.tsv"
 
+      - name: Build and validate AX6600 ASU ImageBuilder
+        if: env.WRT_TEST != 'true'
+        shell: bash
+        timeout-minutes: 30
+        run: |
+          set -euo pipefail
+          cd ./wrt/
+          # This pinned ImmortalWrt fork has no top-level `make imagebuilder` target.
+          # CONFIG_IB=y makes `make world` build target/imagebuilder and install the archive.
+          # Validate the archive produced by Compile Firmware instead of invoking a nonexistent target.
+          if [[ ! -d ./bin/targets/ ]]; then
+            echo "::error::Target output directory is missing after firmware compilation."
+            exit 1
+          fi
+          mapfile -t IB_ARCHIVES < <(find ./bin/targets/ -type f -name '*imagebuilder*Linux-x86_64.tar.zst' | sort)
+          if (( ${#IB_ARCHIVES[@]} != 1 )); then
+            echo "::error::Expected exactly one target-specific ImageBuilder archive; found ${#IB_ARCHIVES[@]}."
+            find ./bin/targets/ -type f -printf '%p\\n' | sort
+            exit 1
+          fi
+          IB_ARCHIVE="${IB_ARCHIVES[0]}"
+          IB_TMP="$(mktemp -d)"
+          trap 'rm -rf "$IB_TMP"' EXIT
+          tar --zstd -xf "$IB_ARCHIVE" -C "$IB_TMP"
+          mapfile -t IB_DIRS < <(find "$IB_TMP" -mindepth 1 -maxdepth 1 -type d -name '*imagebuilder*' | sort)
+          if (( ${#IB_DIRS[@]} != 1 )); then
+            echo "::error::ImageBuilder archive has an unexpected directory layout."
+            find "$IB_TMP" -maxdepth 2 -print
+            exit 1
+          fi
+          # ImageBuilder's own profile list is authoritative; do not infer support
+          # from the source .config or target Makefile alone.
+          make -C "${IB_DIRS[0]}" info 2>&1 | tee "$GITHUB_WORKSPACE/build-reports/asu-imagebuilder-info.log"
+          if ! grep -Fq 'jdcloud_re-cs-02' "$GITHUB_WORKSPACE/build-reports/asu-imagebuilder-info.log"; then
+            echo "::error::The generated ImageBuilder does not advertise jdcloud_re-cs-02; ASU publishing is blocked."
+            exit 1
+          fi
+          echo "AX6600 ImageBuilder profile verified: jdcloud_re-cs-02"
+
+          mapfile -t PROFILE_JSONS < <(find ./bin/targets/ -type f -name profiles.json | sort)
+          if (( ${#PROFILE_JSONS[@]} != 1 )); then
+            echo "::error::Expected exactly one generated profiles.json; found ${#PROFILE_JSONS[@]}."
+            printf '%s\\n' "${PROFILE_JSONS[@]}"
+            exit 1
+          fi
+          PROFILE_JSON="${PROFILE_JSONS[0]}"
+          jq -e '.profiles | to_entries | any(.key == "jdcloud_re-cs-02" or ((.value.supported_devices // []) | index("jdcloud,re-cs-02") != null))' "$PROFILE_JSON" >/dev/null || {
+            echo "::error::Generated profiles.json does not advertise JDCloud RE-CS-02 (jdcloud_re-cs-02)."
+            jq '.profiles' "$PROFILE_JSON"
+            exit 1
+          }
+          echo "ASU ImageBuilder metadata profile verified: jdcloud_re-cs-02"
+          echo "ASU_IMAGEBUILDER_ARCHIVE=$IB_ARCHIVE" >> "$GITHUB_ENV"
+          echo "ASU_PROFILES_JSON=$PROFILE_JSON" >> "$GITHUB_ENV"
+
       - name: Validate PassWall APKs for PURE and PLUS
         if: env.WRT_TEST != 'true'
         shell: bash
@@ -701,6 +769,13 @@ jobs:
           cd ./wrt/ && mkdir -p ./upload/
 
           cp -f ./.config ./upload/Config-"$WRT_CONFIG"-"$WRT_PROFILE"-"$WRT_INFO"-"$WRT_BRANCH"-"$WRT_DATE".txt
+          # Publish the exact ImageBuilder used by the dedicated AX6600 ASU worker.
+          if [[ -n "${ASU_IMAGEBUILDER_ARCHIVE:-}" ]]; then
+            cp -f "$ASU_IMAGEBUILDER_ARCHIVE" ./upload/
+          fi
+          if [[ -n "${ASU_PROFILES_JSON:-}" ]]; then
+            cp -f "$ASU_PROFILES_JSON" ./upload/asu-profiles.json
+          fi
           if [ -s "$GITHUB_WORKSPACE/package-versions.txt" ]; then
             cp -f "$GITHUB_WORKSPACE/package-versions.txt" ./upload/Packages-"$WRT_CONFIG"-"$WRT_PROFILE"-"$WRT_INFO"-"$WRT_BRANCH"-"$WRT_DATE".txt
           fi
